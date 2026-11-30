@@ -1,7 +1,7 @@
 ---
 name: docz
 description: Read, write, collaboratively edit, and safely search local synchronized copies of company DocSync documents. Triggers on "docs", "documents", "upload file", "read space", "docz", "DocSync", "save file", "rollback", "restore", "trash", "version history", "comment", "share link", "diff", "collab", "collaborative editing", "local sync", "sync root", "bulk document search", "Neovim"
-version: 0.17.0
+version: 0.17.1
 author: kris
 tags:
   - docsync
@@ -114,6 +114,20 @@ npx docz-cli@latest shortlink <space>:<path>              # get short URL
 npx docz-cli@latest link info <url> [--json]              # inspect ordinary link metadata
 npx docz-cli@latest local root [--json]                   # print configured local sync root only
 ```
+
+### Images in Documents
+
+Do not store or embed images as base64 in document content (including `data:image/...;base64,...` URLs in Markdown or HTML). Base64 bloats the document and consumes AI context without making the image understandable to the model.
+
+First upload each local image through Docz, then use the returned URL in the document:
+
+```bash
+npx docz-cli@latest image upload ./screenshot.png
+```
+
+Use `![descriptive alt text](<returned-url>)` in Markdown or `<img src="<returned-url>" alt="descriptive alt text">` in HTML. Keep useful captions or explanations as text for AI readers. If the image is currently base64-encoded, decode it to a local image file before uploading. If upload fails, preserve the draft and report the failure; do not fall back to base64 embedding.
+
+Images go to OSS (not the Space): the returned URL is public and permanent, uses no Space quota, and works in share links / blogs without login. Supports png/jpg/webp, max 5MB.
 
 ### Safe Write (with conflict detection)
 
@@ -382,7 +396,7 @@ done | npx docz-cli@latest write G160-研发:full-report.md -
 - `collab write` requires `--base-collab-hash` unless `--force` is set. If conflict occurs, re-run `collab cat` and retry against the latest realtime content.
 - `rm` moves to trash (recoverable for 30 days), not permanent delete. Use `trash` + `restore` to recover.
 - Text files (.md, .csv, .html) work with `cat`. Binary files (images, PDF) use `upload` only.
-- To embed images in a Markdown document, first run `image upload <file>` to get a permanent public URL, then write `![alt](url)` into the document. Images go to OSS (not the Space): no Space quota, and visible in share links / blogs without login. Supports png/jpg/webp, max 5MB.
+- For document images, follow **Images in Documents**: upload through `image upload` first and reference the returned URL; never embed base64 image data.
 - After writing a file, use `shortlink` to get a clickable URL for the user.
 - Backend is Git: every write creates a commit. Use `log` to see history, `diff` to see changes.
 - Any DocSync URL can be pasted directly into any command. Supports short URLs (`/s/slug/f/fileId`), directory short-link children (`/s/slug/f/fileId/child`), path URLs (`/s/slug/path/to/file`), and legacy URLs (`/spaces/id/path`).
