@@ -1,7 +1,7 @@
 ---
 name: docz
 description: Read, write, collaboratively edit, and safely search local synchronized copies of company DocSync documents. Triggers on "docs", "documents", "upload file", "read space", "docz", "DocSync", "save file", "rollback", "restore", "trash", "version history", "comment", "share link", "diff", "collab", "collaborative editing", "local sync", "sync root", "bulk document search", "Neovim"
-version: 0.17.1
+version: 0.17.2
 author: kris
 tags:
   - docsync
@@ -17,9 +17,15 @@ allowed-tools: Bash(*)
 
 CLI tool `docz-cli` for reading, writing, and collaboratively editing files in DocSync (docz.zhenguanyu.com). Outputs to stdout, reads from stdin, and includes realtime collab support for AI agents and terminal editors.
 
+## Choose the Read Source
+
+Honor the user's source choice. Otherwise, prefer available local copies for
+bulk inventories and multi-document searches; use remote commands for ordinary
+single-document reads and current online facts. See [Local Sync Search](#local-sync-search).
+
 ## Auth Check
 
-Before first use, verify auth with:
+Before first authenticated remote access, verify auth with:
 
 ```bash
 npx docz-cli@latest whoami
@@ -34,13 +40,16 @@ npx docz-cli@latest login --token <your-token>
 export DOCSYNC_API_TOKEN=<your-token>
 ```
 
+`local root` and local read-only retrieval do not require API authentication;
+do not block them on `whoami` or token setup.
+
 ## Addressing
 
 All commands use `<space>:<path>`. The `<space>` segment accepts a space name, slug, or UUID.
 
 **Space name resolution priority**: exact name > slug > suffix match (e.g. "研发" matches "G160-研发"). If suffix matches multiple spaces, CLI rejects with an ambiguity error.
 
-**Agent rule**: Prefer a full DocSync URL if the user provides one. If you need a space argument and are not certain of the exact name/slug/UUID, run `npx docz-cli@latest spaces` first. Do not invent, translate, or simplify space names. Suffix matching is only a CLI fallback, not the preferred form.
+**Agent rule**: Prefer a full DocSync URL if the user provides one. If a remote command needs a space argument and you are not certain of the exact name/slug/UUID, run `npx docz-cli@latest spaces` first. Do not invent, translate, or simplify space names. Suffix matching is only a CLI fallback, not the preferred form.
 
 ```
 G160-研发                    → root of space "G160-研发"
@@ -299,35 +308,21 @@ npx docz-cli@latest diff G160-研发:docs/guide.md af0fb9b b2c3d4e  # compare tw
 npx docz-cli@latest diff G160-研发 af0fb9b                         # space-level: which files changed
 ```
 
-### Local Sync Search (Opt-in)
+### Local Sync Search
 
-Use the local synchronization root only when the user needs a bulk or
-multi-document search and the local copy would materially accelerate it. Do not
-run `local root` for ordinary reads or edits, or use the local copy as the
-default document source. The local root is never a write target, and its
-freshness is not guaranteed.
-
-1. Run `local root --json` only for the search scenario above. This reads
-   client configuration only and MUST NOT enumerate synchronized files.
-2. Treat a missing client configuration or `exists: false` as normal
-   unavailability of this optional optimization. Do not guess, derive, or
-   create a path, and do not block the task; continue with remote Docz
-   commands. If the configuration is invalid, report it briefly and continue
-   remotely.
-3. Only when the returned root exists, show its path and ask the user whether
-   this task may search it. State that the local copy may be stale.
-4. Before explicit confirmation, do not run `find`, `rg`, directory listings,
-   or read any file beneath the root.
-5. After confirmation, limit access to read-only search for the current task.
-   Do not treat confirmation as a persistent permission.
-6. Never create, edit, delete, rename, or move a local synchronized file.
-7. After local search identifies a document, re-read the current remote
-   content before editing. Use `collab cat/write` for an existing supported
-   text document. Use plain `write` to create a new text file because
-   collaborative editing cannot create files. Use the other Docz CLI commands
-   for upload, directory, move, and delete operations.
-8. If collaboration is unavailable, fall back to remote `cat/write`, never to
-   a local filesystem write.
+- Use the user's local path or discover the sync root with `local root --json`;
+  do not guess a root. Resolve unclear targets before searching, and keep reads
+  within the task's scope. No separate local-search confirmation is needed.
+- If the local copy is unavailable, continue remotely unless the user requested
+  local-only access; in that case, report the limitation.
+- Identify results as local. The copy may be stale or incomplete; verify remote
+  state when the conclusion requires current online facts.
+- Save large inventories outside the sync root and summarize them, avoiding
+  repeated queries caused by truncated output.
+- Never write synchronized local files. Before editing, reread current remote
+  content and follow the write workflows above: `collab cat/write` for existing
+  text, `write` for new text, and the corresponding CLI commands for other
+  mutations. If collaboration is unavailable, fall back to remote `cat/write`.
 
 ### Neovim / Terminal Editor Bridge
 

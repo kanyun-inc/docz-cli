@@ -21,20 +21,17 @@ docz-cli SHALL provide `local root [--json]` to read the DocSync client's config
 - **WHEN** `--client-data-dir` or `DOCSYNC_CLIENT_DATA_DIR` is set
 - **THEN** the explicit option takes precedence over the environment, which takes precedence over the default `~/.docsync`
 
-### Requirement: Local content requires task-scoped user consent
-The Docz skill MUST treat discovering the root separately from permission to inspect synchronized content.
+### Requirement: Read source follows task scope and freshness needs
+The Docz skill SHALL honor the user's source choice. Otherwise, bulk retrieval prefers available local copies, while ordinary single-document reads and current online facts use remote commands.
 
-#### Scenario: Root is found before consent
-- **WHEN** an Agent discovers an existing local root
-- **THEN** it presents the path, warns that freshness is unknown, and asks the user for permission before listing, searching, or reading any child path
+#### Scenario: Bulk retrieval uses a local copy
+- **WHEN** a bulk task has an available local copy and no conflicting source restriction
+- **THEN** the Agent uses the supplied path or `local root --json`, resolves the target, and retrieves within task scope without separate confirmation or API authentication
+- **AND** it labels results as local and verifies remote state when current online facts are required
 
-#### Scenario: User grants permission
-- **WHEN** the user explicitly approves local search
-- **THEN** the Agent limits local access to read-only retrieval for the current task
-
-#### Scenario: User declines or cannot confirm
-- **WHEN** the user declines local search or no confirmation is available
-- **THEN** the Agent does not inspect the local tree and continues with Docz remote APIs
+#### Scenario: Local source is unavailable
+- **WHEN** the requested local source cannot be used
+- **THEN** the Agent continues remotely unless the user requested local-only access, in which case it reports the limitation
 
 ### Requirement: Agents never write synchronized local files
 The Docz skill MUST route every mutation through Docz CLI or API commands.
