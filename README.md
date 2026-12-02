@@ -186,11 +186,13 @@ claim that the local copy is current. JSON therefore reports
 `"freshness":"unknown"`. If the configured root is missing, the command still
 prints the path and exits with code 2.
 
-AI agents must ask for task-scoped user confirmation before searching or
-reading files below this root. The synchronized directory is always read-only
-to agents: existing documents are edited through `collab cat/write`, new text
-documents through `write`, and other mutations through the corresponding Docz
-CLI commands.
+For bulk retrieval, agents prefer available local copies within the task's scope,
+without separate confirmation or API authentication. Honor explicit source choices;
+if local access is unavailable, fall back remotely unless local-only was requested.
+Ordinary single-document reads and current online facts use remote commands.
+Local results may be stale or incomplete. Keep synchronized files read-only and
+reread current remote content before mutations through Docz CLI/API commands.
+See [Local Sync Search](skills/SKILL.md#local-sync-search).
 
 ### Write
 

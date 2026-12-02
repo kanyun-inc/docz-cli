@@ -13,7 +13,7 @@
 - 两个命令均支持 `--json`，各自拥有独立 JSON 契约，不强制字段对齐
 - 服务端补充路径型普通链接诊断和分享链接诊断所需元数据，同时保持内容读取权限不变
 - 所有网络结果按成功、确定失败、未知三态处理；超时、5xx、连接中断或非法响应不得误判为链接/文档不存在
-- 新增 `docz local root [--json]`，仅发现客户端配置的同步根目录；Agent 必须获得用户确认后才可进行只读检索，所有写操作继续走 Docz CLI/API
+- 新增 `docz local root [--json]`，仅发现客户端配置的同步根目录；批量检索默认优先使用可用本地副本，在用户任务范围内只读检索无需额外确认，遵循用户指定来源，当前线上事实另行核验，所有写操作继续走 Docz CLI/API
 - 更新 CLI 文档、skill 文档、changeset，并增加服务端、CLI 自动化测试与 test-uts 真机验证
 
 ## Capabilities
@@ -22,7 +22,7 @@
 
 - `normal-link-metadata`: 通过独立 CLI 命令诊断普通短链接、路径链接、Space 根链接和 legacy 链接
 - `share-link-metadata`: 通过分享专用 CLI 命令诊断分享链接生命周期、访问状态及目标元信息
-- `local-sync-root-discovery`: 发现本地同步根目录并约束 Agent 的确认、只读检索和远端写入流程
+- `local-sync-root-discovery`: 发现本地同步根目录并约束 Agent 的来源选择、限定范围只读检索和远端写入流程
 
 ### Modified Capabilities
 
