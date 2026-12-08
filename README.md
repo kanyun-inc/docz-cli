@@ -67,6 +67,9 @@ docz-cli login --token <your-token>
 
 # Option 2: environment variable
 export DOCSYNC_API_TOKEN=<your-token>
+
+# Option 3: reuse signed-in DocSync desktop client credentials (~/.docsync/config.json or $DOCSYNC_CLIENT_DATA_DIR/config.json)
+# Credential priority: DOCSYNC_API_TOKEN > ~/.docz/config.json > DocSync desktop client config
 ```
 
 ## Commands
