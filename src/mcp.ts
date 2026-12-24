@@ -34,7 +34,10 @@ function getClient(): DocSyncClient {
       'DOCSYNC_API_TOKEN not set. Run `docz login --token <token>` or set the env var.'
     );
   }
-  return new DocSyncClient(getBaseUrl(), token);
+  return new DocSyncClient(getBaseUrl(), token, {
+    clientName: 'docz-mcp',
+    clientVersion: typeof __VERSION__ === 'string' ? __VERSION__ : undefined,
+  });
 }
 
 function getRequiredToken(): string {
