@@ -1,5 +1,11 @@
 # docz-cli
 
+## 0.13.0
+
+### Minor Changes
+
+- 7b723dd: Add `docz sheet create` for creating Univer collaborative Sheets with three-state JSON reporting, and update `skills/SKILL.md` (v0.18.0) to guide spreadsheet requests toward `.sheet.json` collaborative Sheets.
+
 ## 0.12.3
 
 ### Patch Changes
