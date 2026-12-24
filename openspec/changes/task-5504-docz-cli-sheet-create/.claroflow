@@ -1,0 +1,79 @@
+{
+  "taskId": "5504",
+  "title": "docz-cli 支持新建协同表格（sheet create）并更新 Docz Skill 表格引导",
+  "storyId": "4076",
+  "epicId": "4903289",
+  "env": "online",
+  "repo": "docz-cli",
+  "branch": "feature/task-5504-docz-cli-sheet-create",
+  "assignee": {
+    "ldapUid": "yanhongkang",
+    "name": "闫洪康"
+  },
+  "repositories": [
+    {
+      "repoName": "docz-cli",
+      "branch": "feature/task-5504-docz-cli-sheet-create"
+    }
+  ],
+  "prd": {
+    "syncedAt": "2026-12-24T16:08:00+08:00",
+    "doczLinks": []
+  },
+  "git": {
+    "repoUrl": "https://github.com/kanyun-inc/docz-cli",
+    "branch": "feature/task-5504-docz-cli-sheet-create",
+    "branchUrl": "https://github.com/kanyun-inc/docz-cli/tree/feature/task-5504-docz-cli-sheet-create",
+    "pushed": true
+  },
+  "docz": {
+    "basePath": "S160-技术:projects/[P-6] AI战略/Epics/[E-4903289] [Auto] docz-cli 支持新建协同表格（sheet create）并更新 Docz Skill 表格引导/[S-4076] [Auto] docz-cli 支持新建协同表格（sheet create）并更新 Docz Skill 表格引导/[T-5504] docz-cli 支持新建协同表格（sheet create）并更新 Docz Skill 表格引导",
+    "lastSyncedAt": "2026-12-24T16:11:21+08:00",
+    "entries": [
+      {
+        "kind": "file",
+        "title": "proposal.md",
+        "url": "https://docz.zhenguanyu.com/s/rd/f/4fMhGres",
+        "knownId": "proposal",
+        "type": "proposal"
+      },
+      {
+        "kind": "file",
+        "title": "specs/docz-cli-sheet-create/spec.md",
+        "url": "https://docz.zhenguanyu.com/s/rd/f/OATJXckc",
+        "knownId": "specs",
+        "type": "spec"
+      },
+      {
+        "kind": "file",
+        "title": "design.md",
+        "url": "https://docz.zhenguanyu.com/s/rd/f/rgaJTWDR",
+        "knownId": "design",
+        "type": "design"
+      },
+      {
+        "kind": "file",
+        "title": "tasks.md",
+        "url": "https://docz.zhenguanyu.com/s/rd/f/0OlVpbki",
+        "knownId": "tasks",
+        "type": "tasks"
+      }
+    ]
+  },
+  "schedule": {
+    "squadId": "6",
+    "cycleId": "190",
+    "cycleName": "AI战略-2026-12-H2",
+    "scheduleId": "7661",
+    "status": "confirmed"
+  },
+  "designReview": {
+    "sessionId": "7046",
+    "activeJobId": "103332",
+    "status": "running"
+  },
+  "lifecycle": {
+    "lastState": "dev_done",
+    "lastTransitionAt": "2026-12-24T16:12:00+08:00"
+  }
+}

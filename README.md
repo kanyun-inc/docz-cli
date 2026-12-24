@@ -92,6 +92,7 @@ export DOCSYNC_API_TOKEN=<your-token>
 | `shortlink <space>:<path>` | Get short URL for file |
 | `link info <url> [--json]` | Inspect ordinary link, Space permission, path, and document status |
 | `local root [--json]` | Print the configured local synchronization root |
+| `sheet create <target>` | Create a new Univer collaborative Sheet (`.sheet.json` optional) |
 | `sheet get <target> --range <sheet!a1>` | Read a range from the live Univer collaboration state |
 | `sheet set <target> --range <sheet!a1> --values-json <matrix>` | Write a range through Univer OT and confirm the result |
 | `trash <space>` | Show deleted files |
@@ -251,6 +252,8 @@ Session roles use Univer's mapped names: Docz `owner → owner`,
 expressed as Docz Space roles.
 
 ```bash
+docz-cli sheet create G160-研发:reports/Budget --json
+
 docz-cli sheet get G160-研发:reports/Budget.sheet.json \
   --range 'Sheet1!A1:B2' --json
 
@@ -261,15 +264,21 @@ docz-cli sheet set G160-研发:reports/Budget.sheet.json \
   --timeout 30000 --json
 ```
 
-`--values-json` must be a rectangular two-dimensional JSON matrix matching the
-requested range. The maximum per-phase timeout is 30000 ms. A stable
-`--request-id` makes audit lookup and reconciliation safe, but replaying an
-uncertain request never sends a second mutation automatically.
+`sheet create` creates a new Univer collaborative Sheet with default worksheet
+`Sheet1` (the `.sheet.json` suffix is optional; the server returns the
+canonical `path`, `unit_id`, and `file_ref_id`). `--values-json` must be a
+rectangular two-dimensional JSON matrix matching the requested range. The
+maximum per-phase timeout is 30000 ms. A stable `--request-id` makes audit
+lookup and reconciliation safe, but replaying an uncertain request never sends
+a second mutation automatically.
 
 Exit codes are `0` for `SYNCED`, `1` for definite `FAILED`, and `2` for
-`UNKNOWN`. `UNKNOWN` means the write may have reached Univer but the CLI could
-not observe the state cycle and matching collaboration revision acknowledgement. Reread the
-range before deciding whether to retry; do not retry blindly.
+`UNKNOWN`. For `sheet create`, `UNKNOWN` means the creation request timed out,
+disconnected, returned `5xx`, or returned an incomplete payload — inspect the
+target path (e.g. `ls` or `sheet get`) before retrying. For `sheet set`,
+`UNKNOWN` means the write may have reached Univer but the CLI could not observe
+the state cycle and matching collaboration revision acknowledgement — reread
+the range before deciding whether to retry; do not retry blindly.
 
 Every `--json` result includes `identity_resolved`. It is `false` with
 `unit_id: null` when the CLI could not resolve a canonical Sheet session, and
@@ -280,8 +289,9 @@ fails.
 `failure_code` is a bounded machine value and never contains the raw upstream
 error. Callers should handle these groups:
 
-- Input/session: `authentication_required`, `sheet_arguments_invalid`,
+- Input/session/create: `authentication_required`, `sheet_arguments_invalid`,
   `sheet_target_invalid`, `sheet_path_required`, `sheet_timeout_invalid`,
+  `sheet_already_exists`, `sheet_create_failed`, `sheet_create_unconfirmed`,
   `sheet_range_invalid`, `sheet_write_invalid_values`
 - Authorization/transport: `collaboration_permission_denied`,
   `sheet_write_forbidden`, `collaboration_timeout`,
@@ -471,6 +481,7 @@ docz-cli wraps the DocSync REST API:
 | `share info` | `GET /api/share/{token}/info` |
 | `share rm` | `DELETE /api/spaces/{id}/share-links/{linkId}` |
 | `shortlink` | `GET /api/spaces/{id}/file-ref?path=` |
+| `sheet create` | `POST /api/spaces/{id}/sheets/create` |
 | Short URL resolve | `GET /api/spaces/by-slug/{slug}` + `GET /api/file-refs/{fileId}` |
 
 Auth: `Authorization: Bearer <token>`. Backend is Git — every write is a commit.

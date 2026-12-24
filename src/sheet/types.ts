@@ -2,6 +2,13 @@ import type { SheetFailureCode } from './errors.js';
 
 export type SheetOutcome = 'SYNCED' | 'FAILED' | 'UNKNOWN';
 
+export interface CreateSheetResult {
+  unit_id: string;
+  file_path: string;
+  file_id: string;
+  id: string;
+}
+
 export interface SheetSession {
   space_id: string;
   path: string;
@@ -40,9 +47,10 @@ export interface SheetOperation {
 
 export interface SheetCommandResult {
   outcome: SheetOutcome;
-  phase: 'load' | 'read' | 'write' | 'confirm';
+  phase: 'create' | 'load' | 'read' | 'write' | 'confirm';
   space_id: string;
   path: string;
+  file_ref_id?: string;
   unit_id: string;
   /** A canonical Sheet session or existing operation identity was resolved. */
   identity_resolved: true;
@@ -66,7 +74,7 @@ export interface SheetCommandResult {
  */
 export interface SheetPreflightFailureResult {
   outcome: 'FAILED';
-  phase: 'validate' | 'load';
+  phase: 'validate' | 'load' | 'create';
   space_id: string;
   path: string;
   unit_id: null;
@@ -74,13 +82,35 @@ export interface SheetPreflightFailureResult {
   collaboration_status: 'NOT_STARTED';
   request_id?: string;
   operation_id?: never;
-  range: string;
+  range: string | null;
   values?: never;
   failure_code: SheetFailureCode;
   warning?: string;
 }
 
-export type SheetCLIResult = SheetCommandResult | SheetPreflightFailureResult;
+/**
+ * A stable machine result when a Sheet create request was dispatched but its
+ * final server state could not be confirmed (timeout, transport drop, 5xx,
+ * signal after dispatch, or malformed 2xx payload).
+ */
+export interface SheetCreateUnknownResult {
+  outcome: 'UNKNOWN';
+  phase: 'create';
+  space_id: string;
+  path: string;
+  unit_id: null;
+  identity_resolved: false;
+  collaboration_status: 'UNAVAILABLE';
+  range: null;
+  values?: never;
+  failure_code: SheetFailureCode;
+  warning: string;
+}
+
+export type SheetCLIResult =
+  | SheetCommandResult
+  | SheetPreflightFailureResult
+  | SheetCreateUnknownResult;
 
 export interface OpenSheetOptions {
   session: SheetSession;

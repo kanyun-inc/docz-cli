@@ -6,13 +6,17 @@ import {
 } from './cli.js';
 
 describe('Sheet CLI argv guard', () => {
-  it('recognizes only Sheet get/set JSON invocations', () => {
+  it('recognizes only Sheet create/get/set JSON invocations', () => {
+    expect(isSheetJSONInvocation(['sheet', 'create', 'target', '--json'])).toBe(
+      true
+    );
     expect(isSheetJSONInvocation(['sheet', 'get', 'target', '--json'])).toBe(
       true
     );
     expect(isSheetJSONInvocation(['sheet', 'set', 'target', '--json'])).toBe(
       true
     );
+    expect(isSheetJSONInvocation(['sheet', 'create', 'target'])).toBe(false);
     expect(isSheetJSONInvocation(['sheet', 'get', 'target'])).toBe(false);
     expect(isSheetJSONInvocation(['cat', 'target', '--json'])).toBe(false);
   });
@@ -33,6 +37,15 @@ describe('Sheet CLI argv guard', () => {
         'get',
         'target',
         '--range',
+        '--json',
+      ])
+    ).toBe(true);
+    expect(
+      hasMissingSheetOptionValue([
+        'sheet',
+        'create',
+        'target',
+        '--timeout',
         '--json',
       ])
     ).toBe(true);

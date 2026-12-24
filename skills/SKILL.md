@@ -1,7 +1,7 @@
 ---
 name: docz
-description: Read, write, collaboratively edit, and safely search local synchronized copies of company DocSync documents. Triggers on "docs", "documents", "upload file", "read space", "docz", "DocSync", "save file", "rollback", "restore", "trash", "version history", "comment", "share link", "diff", "collab", "collaborative editing", "local sync", "sync root", "bulk document search", "Neovim"
-version: 0.17.2
+description: Read, write, collaboratively edit, create collaborative spreadsheets (Univer Sheets), and safely search local synchronized copies of company DocSync documents. Triggers on "docs", "documents", "upload file", "read space", "docz", "DocSync", "save file", "rollback", "restore", "trash", "version history", "comment", "share link", "diff", "collab", "collaborative editing", "sheet", "spreadsheet", "table", "表格", "协同表格", "local sync", "sync root", "bulk document search", "Neovim"
+version: 0.18.0
 author: kris
 tags:
   - docsync
@@ -9,7 +9,7 @@ tags:
   - file-sync
   - knowledge
 user-invocable: true
-argument-hint: "spaces | whoami | ls/cat/write/upload/mkdir/mv/rm/log/rollback/trash/restore/shortlink/diff | link info | local root | sheet get/set | collab cat/write/publish/bridge | comment <subcmd> | share <subcmd>"
+argument-hint: "spaces | whoami | ls/cat/write/upload/mkdir/mv/rm/log/rollback/trash/restore/shortlink/diff | link info | local root | sheet create/get/set | collab cat/write/publish/bridge | comment <subcmd> | share <subcmd>"
 allowed-tools: Bash(*)
 ---
 
@@ -204,6 +204,7 @@ For collaborative edits that need to write back, always use normal `collab cat` 
 
 - Prefer `collab cat/write` for editing existing DocSync text documents, especially `.md`, `.txt`, `.csv`, `.html`, and docs the user may have open in Web.
 - Use plain `write` to create a new text file; collaborative editing only supports existing documents.
+- When the user wants to create or manage a standalone table / spreadsheet in Docz, guide them toward and default to a collaborative Sheet (`.sheet.json`) via `sheet create` + `sheet set` rather than writing a Markdown table or `.csv` file (see [Univer Sheet Collaboration](#univer-sheet-collaboration)).
 - Always use `collab cat/write` when the user mentions collaboration, browser editing, CLI + browser testing, conflicts, shared editing, or reducing conflict files.
 - Use plain `cat/write` only for simple one-shot updates where no active editor is expected.
 - Do not mix `cat` + `collab write`; use `collab cat` to get `collab_hash`.
@@ -217,10 +218,25 @@ For collaborative edits that need to write back, always use normal `collab cat` 
 
 ### Univer Sheet Collaboration
 
+**When to use Sheet (default guidance for tabular requests)**:
+
+- Whenever the user asks to create, organize, track, or maintain a table or
+  spreadsheet in Docz (for example trackers, schedules, budgets, inventories,
+  checklists, KPI/metrics sheets, multi-column records, or any collaborative
+  table), **guide the user toward and default to creating a Docz collaborative
+  Sheet (`.sheet.json`)** using `sheet create` + `sheet set`, rather than
+  creating a Markdown table or `.csv` file.
+- Honor explicit user overrides: if the user explicitly asks for an inline
+  Markdown table inside a prose document, a plain `.csv` file, or a local
+  `.xlsx` export, follow their stated format.
+
 Univer Sheets use a separate OT collaboration path from text-document
-`collab`. Never read or overwrite the `.sheet.json` descriptor as cell data.
+`collab`. Never create, read, or overwrite the `.sheet.json` descriptor with
+`write`, `upload`, or `cat`.
 
 ```bash
+npx docz-cli@latest sheet create <space>:<path> \
+  --timeout 30000 --json
 npx docz-cli@latest sheet get <space>:<path.sheet.json> \
   --range 'Sheet1!A1:B2' --json
 npx docz-cli@latest sheet set <space>:<path.sheet.json> \
@@ -228,6 +244,20 @@ npx docz-cli@latest sheet set <space>:<path.sheet.json> \
   --request-id '<uuid>' --timeout 30000 --json
 ```
 
+**Recommended create-and-populate workflow**:
+
+1. `npx docz-cli@latest sheet create <space>:<path> --json` — creates a new
+   Univer Sheet (`.sheet.json` suffix is optional; the server appends it and
+   initializes default worksheet `Sheet1`, returning canonical `path`,
+   `unit_id`, and `file_ref_id`).
+2. If initial rows/columns are needed, write them immediately with
+   `npx docz-cli@latest sheet set <space>:<canonical-path> --range 'Sheet1!A1:...' --values-json '...' --json`.
+3. Run `npx docz-cli@latest shortlink <space>:<canonical-path>` and return the
+   clickable Docz link to the user.
+
+- `sheet create` is available to owner/member (or users with directory edit
+  permission). It accepts `<space>:<path>`, path URLs, legacy URLs, and
+  directory short-link child URLs (`/s/{slug}/f/{dirId}/name`).
 - `sheet get` is available to owner/member/viewer with read access.
 - `sheet set` is available to owner/member only. Its values must be a
   rectangular two-dimensional JSON matrix matching the range.
@@ -237,12 +267,13 @@ npx docz-cli@latest sheet set <space>:<path.sheet.json> \
 - Treat `SYNCED`/exit 0 as confirmed, `FAILED`/exit 1 as definitely not
   applied, and `UNKNOWN`/exit 2 as possibly applied.
 - Every JSON result includes `identity_resolved`: `false` plus `unit_id: null`
-  means the canonical Sheet session was not resolved; `true` means
-  `space_id`/`path`/`unit_id` identify the canonical session or an existing
+  means the canonical Sheet identity/session was not confirmed; `true` means
+  `space_id`/`path`/`unit_id` identify the canonical Sheet or an existing
   operation even if a later phase failed.
-- Handle bounded `failure_code` values by category: input/session
+- Handle bounded `failure_code` values by category: input/session/create
   (`authentication_required`, `sheet_arguments_invalid`,
   `sheet_target_invalid`, `sheet_path_required`, `sheet_timeout_invalid`,
+  `sheet_already_exists`, `sheet_create_failed`, `sheet_create_unconfirmed`,
   `sheet_range_invalid`, `sheet_write_invalid_values`); authorization/transport
   (`collaboration_permission_denied`, `sheet_write_forbidden`,
   `collaboration_timeout`, `collaboration_unavailable`,
@@ -257,11 +288,13 @@ npx docz-cli@latest sheet set <space>:<path.sheet.json> \
 - Target-resolution authentication/network errors keep their permission or
   transport code. Only an invalid or missing target is
   `sheet_target_invalid`. Never branch on raw error text.
-- On `UNKNOWN`, preserve the request ID and reread the range before any retry.
-  Never blindly replay a Sheet mutation.
-- The CLI confirms a write only after collaboration leaves `SYNCED`, the Univer
-  revision advances, and state returns to `SYNCED`; Git metadata is not the confirmation
-  source.
+- On `UNKNOWN` (exit 2): for `sheet create`, inspect the target path (e.g.
+  `ls` or `sheet get`) before deciding whether to retry; for `sheet set`,
+  preserve the request ID and reread the range before any retry. Never blindly
+  replay a Sheet create or mutation.
+- For `sheet set`, the CLI confirms a write only after collaboration leaves
+  `SYNCED`, the Univer revision advances, and state returns to `SYNCED`; Git
+  metadata is not the confirmation source.
 
 ### Version Management
 
