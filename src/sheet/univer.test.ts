@@ -1,3 +1,4 @@
+import { createServer } from 'node:http';
 import {
   ICommandService,
   LocaleType,
@@ -10,8 +11,10 @@ import { SetDrawingApplyMutation } from '@univerjs/sheets-drawing';
 import { CollaborationStatus } from '@univerjs-pro/collaboration-client';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  buildUniverSheetHeaders,
   closePendingCollaborationSocket,
   forceUniverSilentLogging,
+  openUniverSheet,
   registerSheetDrawingSupport,
   runDeferredCleanup,
   SHEET_UNIVER_LOG_LEVEL,
@@ -264,5 +267,76 @@ describe('Univer Node cleanup', () => {
       ])
     ).resolves.toBeUndefined();
     expect(order).toEqual(['first', 'last']);
+  });
+});
+
+describe('Univer client identity headers', () => {
+  it('builds unified X-Docz-Client and User-Agent headers', () => {
+    expect(buildUniverSheetHeaders('tok', '0.13.1', 'unit-1')).toEqual({
+      Authorization: 'Bearer tok',
+      'X-Docz-Client': 'docz-cli/0.13.1',
+      'User-Agent': 'docz-cli/0.13.1',
+      'X-Docz-Sheet-Unit': 'unit-1',
+    });
+    expect(buildUniverSheetHeaders('tok', '', 'unit-1')).toMatchObject({
+      'X-Docz-Client': 'docz-cli',
+      'User-Agent': 'docz-cli',
+    });
+  });
+
+  it('sends both X-Docz-Client and User-Agent on Univer proxy HTTP requests', async () => {
+    const captured: Array<{
+      url: string;
+      doczClient: string | undefined;
+      userAgent: string | undefined;
+    }> = [];
+    const server = createServer((req, res) => {
+      captured.push({
+        url: req.url ?? '',
+        doczClient:
+          typeof req.headers['x-docz-client'] === 'string'
+            ? req.headers['x-docz-client']
+            : undefined,
+        userAgent: req.headers['user-agent'],
+      });
+      res.statusCode = 403;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ error: 'forbidden' }));
+    });
+    await new Promise<void>((resolve) =>
+      server.listen(0, '127.0.0.1', resolve)
+    );
+    const address = server.address();
+    if (!address || typeof address === 'string') {
+      throw new Error('failed to bind local proxy test server');
+    }
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+    try {
+      await openUniverSheet({
+        session: {
+          space_id: 'space-1',
+          path: 'Budget.sheet.json',
+          file_ref_id: 'ref-1',
+          unit_id: 'unit-1',
+          role: 'reader',
+          can_read: true,
+          can_write: false,
+          univer_endpoint: `${baseUrl}/api/univer`,
+          descriptor_version: 1,
+        },
+        doczBaseUrl: baseUrl,
+        token: 'fake-token',
+        clientVersion: '0.13.1',
+        timeoutMs: 3_000,
+      }).catch(() => undefined);
+
+      expect(captured.length).toBeGreaterThan(0);
+      for (const req of captured) {
+        expect(req.doczClient).toBe('docz-cli/0.13.1');
+        expect(req.userAgent).toBe('docz-cli/0.13.1');
+      }
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

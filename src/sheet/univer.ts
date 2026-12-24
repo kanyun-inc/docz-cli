@@ -44,7 +44,22 @@ import { NodeCollaborationSocketService } from '@univerjs-pro/collaboration-clie
 import { UniverLicensePlugin } from '@univerjs-pro/license';
 import { Observable, share } from 'rxjs';
 import { WebSocket } from 'ws';
+import { formatDoczClientHeader } from '../client.js';
 import type { OpenSheetOptions, OpenUniverSheet } from './types.js';
+
+export function buildUniverSheetHeaders(
+  token: string,
+  clientVersion: string,
+  unitId: string
+): Record<string, string> {
+  const clientHeader = formatDoczClientHeader('docz-cli', clientVersion);
+  return {
+    Authorization: `Bearer ${token}`,
+    'X-Docz-Client': clientHeader,
+    'User-Agent': clientHeader,
+    'X-Docz-Sheet-Unit': unitId,
+  };
+}
 
 // Univer may serialize transport internals (including request headers) when it
 // logs collaboration failures. The CLI already reports bounded failure codes,
@@ -377,11 +392,11 @@ export async function openUniverSheet(
     options.session.univer_endpoint,
     options.doczBaseUrl
   );
-  const headers = {
-    Authorization: `Bearer ${options.token}`,
-    'X-Docz-Client': `docz-cli/${options.clientVersion}`,
-    'X-Docz-Sheet-Unit': options.session.unit_id,
-  };
+  const headers = buildUniverSheetHeaders(
+    options.token,
+    options.clientVersion,
+    options.session.unit_id
+  );
   const SheetNodeSocketPlugin = createSheetNodeSocketPlugin(headers);
   const univer = new Univer({
     locale: LocaleType.EN_US,
