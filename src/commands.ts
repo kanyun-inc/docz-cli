@@ -390,11 +390,21 @@ function printSheetResult(result: SheetCLIResult, json: boolean): void {
     console.log(JSON.stringify(result));
     return;
   }
+  if (result.phase === 'create' && result.outcome === 'SYNCED') {
+    const fileIdPart = result.file_ref_id
+      ? `, file_id: ${result.file_ref_id}`
+      : '';
+    console.log(
+      `Created: ${result.path} (unit_id: ${result.unit_id}${fileIdPart})`
+    );
+    return;
+  }
   if (result.values) {
     process.stdout.write(`${JSON.stringify(result.values, null, 2)}\n`);
   }
+  const rangePart = result.range ? ` ${result.range}` : '';
   console.error(
-    `${result.outcome}: ${result.path} ${result.range} (${result.collaboration_status})`
+    `${result.outcome}: ${result.path}${rangePart} (${result.collaboration_status})`
   );
   if (result.warning) console.error(`Warning: ${result.warning}`);
   if (result.failure_code) console.error(`Failure: ${result.failure_code}`);
@@ -406,10 +416,10 @@ function finishSheetCommand(result: SheetCLIResult, json: boolean): void {
 }
 
 function sheetPreflightFailure(input: {
-  phase: 'validate' | 'load';
+  phase: 'validate' | 'load' | 'create';
   spaceId?: string;
   path?: string;
-  range?: string;
+  range?: string | null;
   requestId?: string;
   failureCode: SheetFailureCode;
   warning?: string;
@@ -423,7 +433,7 @@ function sheetPreflightFailure(input: {
     identity_resolved: false,
     collaboration_status: 'NOT_STARTED',
     request_id: input.requestId,
-    range: input.range ?? '',
+    range: input.range === undefined ? '' : input.range,
     failure_code: input.failureCode,
     warning: input.warning,
   };
@@ -465,18 +475,22 @@ async function prepareSheetCommand(input: {
   target?: string;
   range?: string;
   requestId?: string;
+  requireRange?: boolean;
   requireValues?: boolean;
   valuesJson?: string;
 }): Promise<PreparedSheetCommand | SheetPreflightFailureResult> {
+  const requireRange = input.requireRange ?? true;
+  const fallbackRange = requireRange ? input.range : null;
+
   if (!input.target) {
     return sheetPreflightFailure({
       phase: 'validate',
-      range: input.range,
+      range: fallbackRange,
       requestId: input.requestId,
       failureCode: 'sheet_target_invalid',
     });
   }
-  if (!input.range) {
+  if (requireRange && !input.range) {
     return sheetPreflightFailure({
       phase: 'validate',
       requestId: input.requestId,
@@ -496,7 +510,7 @@ async function prepareSheetCommand(input: {
   if (!token) {
     return sheetPreflightFailure({
       phase: 'load',
-      range: input.range,
+      range: fallbackRange,
       requestId: input.requestId,
       failureCode: 'authentication_required',
     });
@@ -510,7 +524,7 @@ async function prepareSheetCommand(input: {
         phase: 'validate',
         spaceId,
         path,
-        range: input.range,
+        range: fallbackRange,
         requestId: input.requestId,
         failureCode: 'sheet_path_required',
       });
@@ -520,13 +534,180 @@ async function prepareSheetCommand(input: {
     const failureCode = classifySheetLoadFailure(error);
     return sheetPreflightFailure({
       phase: 'load',
-      range: input.range,
+      range: fallbackRange,
       requestId: input.requestId,
       failureCode:
         failureCode === 'initial_load_failed'
           ? 'sheet_target_invalid'
           : failureCode,
     });
+  }
+}
+
+const SHEET_CREATE_UNKNOWN_WARNING =
+  'Sheet creation outcome is unknown; inspect the target path (for example with `docz ls` or `docz sheet get`) before retrying.';
+
+export async function executeSheetCreate(input: {
+  client: DocSyncClient;
+  spaceId: string;
+  path: string;
+  timeoutMs?: number;
+}): Promise<SheetCLIResult> {
+  const trimmedPath = input.path.trim();
+  if (!trimmedPath || trimmedPath.endsWith('/')) {
+    return sheetPreflightFailure({
+      phase: 'validate',
+      spaceId: input.spaceId,
+      path: input.path,
+      range: null,
+      failureCode: 'sheet_path_required',
+    });
+  }
+  if (validateDestinationPath(trimmedPath)) {
+    return sheetPreflightFailure({
+      phase: 'validate',
+      spaceId: input.spaceId,
+      path: input.path,
+      range: null,
+      failureCode: 'sheet_target_invalid',
+    });
+  }
+
+  let timeoutMs: number;
+  try {
+    timeoutMs = normalizeSheetTimeout(input.timeoutMs);
+  } catch {
+    return sheetPreflightFailure({
+      phase: 'validate',
+      spaceId: input.spaceId,
+      path: trimmedPath,
+      range: null,
+      failureCode: 'sheet_timeout_invalid',
+    });
+  }
+
+  let interrupted = false;
+  let requestSent = false;
+  const interruptController = new AbortController();
+  const onSignal = () => {
+    interrupted = true;
+    interruptController.abort();
+  };
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
+
+  try {
+    if (interrupted) {
+      return sheetPreflightFailure({
+        phase: 'validate',
+        spaceId: input.spaceId,
+        path: trimmedPath,
+        range: null,
+        failureCode: 'interrupted_before_mutation',
+      });
+    }
+    const signal = AbortSignal.any([
+      sheetRequestSignal(timeoutMs),
+      interruptController.signal,
+    ]);
+    requestSent = true;
+    const created = await input.client.createSheet(
+      input.spaceId,
+      trimmedPath,
+      signal
+    );
+    return {
+      outcome: 'SYNCED',
+      phase: 'create',
+      space_id: input.spaceId,
+      path: created.file_path,
+      file_ref_id: created.file_id || undefined,
+      unit_id: created.unit_id,
+      identity_resolved: true,
+      collaboration_status: 'NOT_STARTED',
+      range: null,
+    };
+  } catch (error) {
+    if (interrupted) {
+      if (!requestSent) {
+        return sheetPreflightFailure({
+          phase: 'validate',
+          spaceId: input.spaceId,
+          path: trimmedPath,
+          range: null,
+          failureCode: 'interrupted_before_mutation',
+        });
+      }
+      return {
+        outcome: 'UNKNOWN',
+        phase: 'create',
+        space_id: input.spaceId,
+        path: trimmedPath,
+        unit_id: null,
+        identity_resolved: false,
+        collaboration_status: 'UNAVAILABLE',
+        range: null,
+        failure_code: 'interrupted_after_mutation',
+        warning: SHEET_CREATE_UNKNOWN_WARNING,
+      };
+    }
+
+    if (error instanceof DocSyncHTTPError) {
+      if (error.status >= 400 && error.status < 500) {
+        let failureCode: SheetFailureCode = 'sheet_create_failed';
+        if (error.status === 400 || error.status === 404) {
+          failureCode = 'sheet_target_invalid';
+        } else if (error.status === 401) {
+          failureCode = 'collaboration_permission_denied';
+        } else if (error.status === 403) {
+          failureCode = 'sheet_write_forbidden';
+        } else if (error.status === 409) {
+          failureCode = 'sheet_already_exists';
+        } else if (error.status === 429) {
+          failureCode = 'collaboration_unavailable';
+        }
+        return sheetPreflightFailure({
+          phase: 'create',
+          spaceId: input.spaceId,
+          path: trimmedPath,
+          range: null,
+          failureCode,
+        });
+      }
+
+      return {
+        outcome: 'UNKNOWN',
+        phase: 'create',
+        space_id: input.spaceId,
+        path: trimmedPath,
+        unit_id: null,
+        identity_resolved: false,
+        collaboration_status: 'UNAVAILABLE',
+        range: null,
+        failure_code: 'collaboration_unavailable',
+        warning: SHEET_CREATE_UNKNOWN_WARNING,
+      };
+    }
+
+    const classified = classifySheetFailure(error, 'sheet_create_unconfirmed');
+    return {
+      outcome: 'UNKNOWN',
+      phase: 'create',
+      space_id: input.spaceId,
+      path: trimmedPath,
+      unit_id: null,
+      identity_resolved: false,
+      collaboration_status: 'UNAVAILABLE',
+      range: null,
+      failure_code:
+        classified === 'collaboration_timeout'
+          ? 'collaboration_timeout'
+          : 'sheet_create_unconfirmed',
+      warning: SHEET_CREATE_UNKNOWN_WARNING,
+    };
+  } finally {
+    process.removeListener('SIGINT', onSignal);
+    process.removeListener('SIGTERM', onSignal);
   }
 }
 
@@ -2335,7 +2516,40 @@ export function registerCommands(program: Command): void {
   // --- Univer Sheet collaboration ---
   const sheet = program
     .command('sheet')
-    .description('Read and write live Univer Sheet ranges');
+    .description('Create, read, and write live Univer Sheets');
+
+  sheet
+    .command('create')
+    .description('Create a new Univer Sheet — docz sheet create <space>:<path>')
+    .argument('[target]', 'space:path or Docz URL (.sheet.json optional)')
+    .option('--json', 'Output machine-readable JSON')
+    .option(
+      '--timeout <ms>',
+      'Request timeout in milliseconds (max 30000)',
+      Number
+    )
+    .action(
+      async (
+        target: string | undefined,
+        opts: { json?: boolean; timeout?: number }
+      ) => {
+        const prepared = await prepareSheetCommand({
+          target,
+          requireRange: false,
+        });
+        if ('outcome' in prepared) {
+          finishSheetCommand(prepared, Boolean(opts.json));
+          return;
+        }
+        const result = await executeSheetCreate({
+          client: prepared.client,
+          spaceId: prepared.spaceId,
+          path: prepared.path,
+          timeoutMs: opts.timeout,
+        });
+        finishSheetCommand(result, Boolean(opts.json));
+      }
+    );
 
   sheet
     .command('get')

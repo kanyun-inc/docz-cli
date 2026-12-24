@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
-import { type DocSyncClient, DocSyncHTTPError } from '../client.js';
-import { executeSheetGet, executeSheetSet } from '../commands.js';
+import {
+  type DocSyncClient,
+  DocSyncHTTPError,
+  SheetCreateUnconfirmedError,
+} from '../client.js';
+import {
+  executeSheetCreate,
+  executeSheetGet,
+  executeSheetSet,
+} from '../commands.js';
 import type {
   OpenSheetOptions,
   OpenUniverSheet,
@@ -972,5 +980,226 @@ describe('Sheet commands', () => {
       expect.any(Function),
       expect.any(AbortSignal)
     );
+  });
+});
+
+describe('executeSheetCreate', () => {
+  it('creates a Sheet and returns canonical SYNCED metadata', async () => {
+    const createSheet = vi.fn(async () => ({
+      unit_id: 'unit-created-1',
+      file_path: 'reports/Budget.sheet.json',
+      file_id: 'ref-created-1',
+      id: 'meta-created-1',
+    }));
+    const result = await executeSheetCreate({
+      client: fakeClient({ createSheet }),
+      spaceId: 'space-1',
+      path: 'reports/Budget',
+    });
+
+    expect(createSheet).toHaveBeenCalledWith(
+      'space-1',
+      'reports/Budget',
+      expect.any(AbortSignal)
+    );
+    expect(result).toEqual({
+      outcome: 'SYNCED',
+      phase: 'create',
+      space_id: 'space-1',
+      path: 'reports/Budget.sheet.json',
+      file_ref_id: 'ref-created-1',
+      unit_id: 'unit-created-1',
+      identity_resolved: true,
+      collaboration_status: 'NOT_STARTED',
+      range: null,
+    });
+  });
+
+  it('rejects empty path, trailing slash, invalid traversal, and invalid timeout before calling API', async () => {
+    const createSheet = vi.fn();
+    const client = fakeClient({ createSheet });
+
+    expect(
+      await executeSheetCreate({ client, spaceId: 'space-1', path: '' })
+    ).toMatchObject({
+      outcome: 'FAILED',
+      phase: 'validate',
+      unit_id: null,
+      identity_resolved: false,
+      failure_code: 'sheet_path_required',
+    });
+
+    expect(
+      await executeSheetCreate({ client, spaceId: 'space-1', path: 'reports/' })
+    ).toMatchObject({
+      outcome: 'FAILED',
+      phase: 'validate',
+      failure_code: 'sheet_path_required',
+    });
+
+    expect(
+      await executeSheetCreate({
+        client,
+        spaceId: 'space-1',
+        path: '../escape',
+      })
+    ).toMatchObject({
+      outcome: 'FAILED',
+      phase: 'validate',
+      failure_code: 'sheet_target_invalid',
+    });
+
+    expect(
+      await executeSheetCreate({
+        client,
+        spaceId: 'space-1',
+        path: 'reports/Budget',
+        timeoutMs: 30_001,
+      })
+    ).toMatchObject({
+      outcome: 'FAILED',
+      phase: 'validate',
+      failure_code: 'sheet_timeout_invalid',
+    });
+
+    expect(createSheet).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [400, 'sheet_target_invalid'],
+    [401, 'collaboration_permission_denied'],
+    [403, 'sheet_write_forbidden'],
+    [404, 'sheet_target_invalid'],
+    [409, 'sheet_already_exists'],
+    [429, 'collaboration_unavailable'],
+    [422, 'sheet_create_failed'],
+  ] as const)(
+    'maps HTTP %i to definite FAILED with bounded code %s',
+    async (status, expectedCode) => {
+      const result = await executeSheetCreate({
+        client: fakeClient({
+          createSheet: vi.fn(async () => {
+            throw new DocSyncHTTPError(
+              status,
+              'Error',
+              'https://secret-token@docz.invalid/leak'
+            );
+          }),
+        }),
+        spaceId: 'space-1',
+        path: 'reports/Budget',
+      });
+
+      expect(result).toMatchObject({
+        outcome: 'FAILED',
+        phase: 'create',
+        space_id: 'space-1',
+        path: 'reports/Budget',
+        unit_id: null,
+        identity_resolved: false,
+        collaboration_status: 'NOT_STARTED',
+        range: null,
+        failure_code: expectedCode,
+      });
+      expect(JSON.stringify(result)).not.toContain('secret-token');
+    }
+  );
+
+  it.each([
+    [
+      'HTTP 500',
+      () =>
+        new DocSyncHTTPError(
+          500,
+          'Internal Server Error',
+          'failed to register with Univer Server secret-token'
+        ),
+      'collaboration_unavailable',
+    ],
+    [
+      'HTTP 503',
+      () =>
+        new DocSyncHTTPError(
+          503,
+          'Service Unavailable',
+          'target status temporarily unavailable'
+        ),
+      'collaboration_unavailable',
+    ],
+    [
+      'timeout error',
+      () =>
+        Object.assign(new Error('The operation timed out'), {
+          name: 'TimeoutError',
+        }),
+      'collaboration_timeout',
+    ],
+    [
+      'transport drop',
+      () => new TypeError('fetch failed: https://secret-token@docz.invalid'),
+      'sheet_create_unconfirmed',
+    ],
+    [
+      'malformed 2xx payload',
+      () => new SheetCreateUnconfirmedError(),
+      'sheet_create_unconfirmed',
+    ],
+  ] as const)(
+    'reports UNKNOWN on %s without leaking raw errors',
+    async (_label, buildError, expectedCode) => {
+      const result = await executeSheetCreate({
+        client: fakeClient({
+          createSheet: vi.fn(async () => {
+            throw buildError();
+          }),
+        }),
+        spaceId: 'space-1',
+        path: 'reports/Budget',
+      });
+
+      expect(result).toMatchObject({
+        outcome: 'UNKNOWN',
+        phase: 'create',
+        space_id: 'space-1',
+        path: 'reports/Budget',
+        unit_id: null,
+        identity_resolved: false,
+        collaboration_status: 'UNAVAILABLE',
+        range: null,
+        failure_code: expectedCode,
+      });
+      expect(result.warning).toContain('inspect the target path');
+      expect(JSON.stringify(result)).not.toContain('secret-token');
+    }
+  );
+
+  it('reports UNKNOWN with interrupted_after_mutation when SIGINT arrives in flight', async () => {
+    const resultPromise = executeSheetCreate({
+      client: fakeClient({
+        createSheet: vi.fn(
+          (_spaceId: string, _name: string, signal?: AbortSignal) =>
+            new Promise((_resolve, reject) => {
+              signal?.addEventListener('abort', () => {
+                reject(new Error('aborted'));
+              });
+            })
+        ),
+      }),
+      spaceId: 'space-1',
+      path: 'reports/Budget',
+    });
+
+    await Promise.resolve();
+    process.emit('SIGINT');
+    const result = await resultPromise;
+
+    expect(result).toMatchObject({
+      outcome: 'UNKNOWN',
+      phase: 'create',
+      unit_id: null,
+      identity_resolved: false,
+      failure_code: 'interrupted_after_mutation',
+    });
+    expect(result.warning).toContain('inspect the target path');
   });
 });

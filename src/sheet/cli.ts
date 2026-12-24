@@ -10,7 +10,7 @@ const SHEET_VALUE_OPTIONS = new Set([
 export function isSheetJSONInvocation(argv: string[]): boolean {
   return (
     argv[0] === 'sheet' &&
-    (argv[1] === 'get' || argv[1] === 'set') &&
+    (argv[1] === 'create' || argv[1] === 'get' || argv[1] === 'set') &&
     argv.includes('--json')
   );
 }

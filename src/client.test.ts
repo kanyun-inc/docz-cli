@@ -1026,4 +1026,52 @@ describe('DocSyncClient', () => {
       '401'
     );
   });
+
+  // --- Sheet create ---
+  it('createSheet() posts name and returns canonical sheet metadata', async () => {
+    let seenBody: Record<string, unknown> | undefined;
+    server.use(
+      http.post(
+        `${BASE}/api/spaces/${SID}/sheets/create`,
+        async ({ request }) => {
+          seenBody = (await request.json()) as Record<string, unknown>;
+          return HttpResponse.json({
+            unit_id: 'unit-new-1',
+            file_path: 'reports/Budget.sheet.json',
+            file_id: 'ref-new-1',
+            id: 'meta-new-1',
+          });
+        }
+      )
+    );
+
+    const created = await c.createSheet(SID, 'reports/Budget');
+    expect(seenBody).toEqual({ name: 'reports/Budget' });
+    expect(created).toEqual({
+      unit_id: 'unit-new-1',
+      file_path: 'reports/Budget.sheet.json',
+      file_id: 'ref-new-1',
+      id: 'meta-new-1',
+    });
+  });
+
+  it('createSheet() rejects malformed 2xx payloads as unconfirmed', async () => {
+    server.use(
+      http.post(`${BASE}/api/spaces/${SID}/sheets/create`, () =>
+        HttpResponse.json({ file_path: 'reports/Budget.sheet.json' })
+      )
+    );
+    await expect(c.createSheet(SID, 'reports/Budget')).rejects.toThrow(
+      'Sheet creation response was incomplete or invalid.'
+    );
+  });
+
+  it('createSheet() propagates HTTP status errors', async () => {
+    server.use(
+      http.post(`${BASE}/api/spaces/${SID}/sheets/create`, () =>
+        HttpResponse.json({ error: 'sheet already exists' }, { status: 409 })
+      )
+    );
+    await expect(c.createSheet(SID, 'reports/Budget')).rejects.toThrow('409');
+  });
 });

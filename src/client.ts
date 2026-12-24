@@ -7,10 +7,13 @@
 
 import type { SheetFailureCode } from './sheet/errors.js';
 import type {
+  CreateSheetResult,
   SheetOperation,
   SheetOutcome,
   SheetSession,
 } from './sheet/types.js';
+
+export type { CreateSheetResult };
 
 // ---------------------------------------------------------------------------
 // Types
@@ -255,6 +258,25 @@ export class DocSyncHTTPError extends Error {
     super(`${status} ${statusText}: ${body}`.trim());
     this.name = 'DocSyncHTTPError';
   }
+}
+
+export class SheetCreateUnconfirmedError extends Error {
+  constructor(message = 'Sheet creation response was incomplete or invalid.') {
+    super(message);
+    this.name = 'SheetCreateUnconfirmedError';
+  }
+}
+
+function isCreateSheetResult(value: unknown): value is CreateSheetResult {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.unit_id === 'string' &&
+    value.unit_id.trim().length > 0 &&
+    typeof value.file_path === 'string' &&
+    value.file_path.trim().length > 0 &&
+    (value.file_id === undefined || typeof value.file_id === 'string') &&
+    (value.id === undefined || typeof value.id === 'string')
+  );
 }
 
 export interface MoveErrorDetail {
@@ -712,6 +734,31 @@ export class DocSyncClient {
   }
 
   // --- Univer Sheet collaboration ---
+  async createSheet(
+    spaceId: string,
+    name: string,
+    signal?: AbortSignal
+  ): Promise<CreateSheetResult> {
+    const data = await this.request<unknown>(
+      `/api/spaces/${spaceId}/sheets/create`,
+      {
+        method: 'POST',
+        signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      }
+    );
+    if (!isCreateSheetResult(data)) {
+      throw new SheetCreateUnconfirmedError();
+    }
+    return {
+      unit_id: data.unit_id,
+      file_path: data.file_path,
+      file_id: data.file_id ?? '',
+      id: data.id ?? '',
+    };
+  }
+
   async getSheetSession(
     spaceId: string,
     path: string,
