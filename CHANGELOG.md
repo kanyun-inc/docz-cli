@@ -1,5 +1,11 @@
 # docz-cli
 
+## 0.13.1
+
+### Patch Changes
+
+- 10e9a81: Attach `X-Docz-Client` and `User-Agent` headers (`docz-cli/<version>` in CLI mode, `docz-mcp/<version>` in MCP mode) across all outbound HTTP requests in `DocSyncClient` and `resolveCollabSession`.
+
 ## 0.13.0
 
 ### Minor Changes
