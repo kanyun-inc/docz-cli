@@ -1,3 +1,4 @@
+import { formatDoczClientHeader } from '../client.js';
 import { collabHTTPError } from './errors.js';
 import { CollabError, type CollabOpenOptions } from './types.js';
 
@@ -35,6 +36,10 @@ export async function resolveCollabSession(
   const timeoutMs = collabTimeout(options.timeoutMs);
   let response: Response;
   let body: string;
+  const clientHeader = formatDoczClientHeader(
+    options.client || 'docz-cli',
+    options.clientVersion
+  );
   try {
     response = await fetch(
       `${options.baseUrl.replace(/\/$/, '')}/api/collab/session`,
@@ -43,6 +48,8 @@ export async function resolveCollabSession(
         headers: {
           Authorization: `Bearer ${options.token}`,
           'Content-Type': 'application/json',
+          'X-Docz-Client': clientHeader,
+          'User-Agent': clientHeader,
         },
         body: JSON.stringify({
           space_id: options.spaceId,

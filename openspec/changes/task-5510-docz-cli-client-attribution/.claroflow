@@ -1,0 +1,82 @@
+{
+  "taskId": "5510",
+  "title": "全链路统一识别 docz-cli / docz-mcp 客户端来源（请求头、访问日志与提交归因）",
+  "storyId": "4080",
+  "epicId": "4903293",
+  "env": "online",
+  "assignee": {
+    "ldapUid": "yanhongkang",
+    "name": "闫洪康"
+  },
+  "repositories": [
+    {
+      "repoName": "conan-docz",
+      "branch": "feature/task-5510-docz-cli-client-attribution"
+    },
+    {
+      "repoName": "docz-cli",
+      "branch": "feature/task-5510-docz-cli-client-attribution"
+    }
+  ],
+  "prd": {
+    "syncedAt": "2026-12-24T17:06:00+08:00",
+    "doczLinks": []
+  },
+  "docz": {
+    "basePath": "S160-技术:projects/[P-6] AI战略/Epics/[E-4903293] [Auto] 全链路统一识别 docz-cli _ docz-mcp 客户端来源（请求头、访问日志与提交归因）/[S-4080] [Auto] 全链路统一识别 docz-cli _ docz-mcp 客户端来源（请求头、访问日志与提交归因）/[T-5510] 全链路统一识别 docz-cli _ docz-mcp 客户端来源（请求头、访问日志与提交归因）",
+    "lastSyncedAt": "2026-12-24T17:23:51+08:00",
+    "entries": [
+      {
+        "kind": "file",
+        "title": "proposal.md",
+        "url": "https://docz.zhenguanyu.com/s/rd/f/BTU42l2P",
+        "knownId": "proposal",
+        "type": "proposal"
+      },
+      {
+        "kind": "file",
+        "title": "specs/docz-cli-client-attribution/spec.md",
+        "url": "https://docz.zhenguanyu.com/s/rd/f/8V5VisCC",
+        "knownId": "specs",
+        "type": "spec"
+      },
+      {
+        "kind": "file",
+        "title": "design.md",
+        "url": "https://docz.zhenguanyu.com/s/rd/f/HYt8d49t",
+        "knownId": "design",
+        "type": "design"
+      },
+      {
+        "kind": "file",
+        "title": "tasks.md",
+        "url": "https://docz.zhenguanyu.com/s/rd/f/EiY4dZkA",
+        "knownId": "tasks",
+        "type": "tasks"
+      },
+      {
+        "kind": "file",
+        "title": "test-report.md",
+        "url": "https://docz.zhenguanyu.com/s/rd/f/uhTqQ4Ir",
+        "knownId": null,
+        "type": "other"
+      }
+    ]
+  },
+  "schedule": {
+    "squadId": "6",
+    "cycleId": "190",
+    "cycleName": "AI战略-2026-12-H2",
+    "scheduleId": "7666",
+    "status": "confirmed"
+  },
+  "designReview": {
+    "sessionId": "7050",
+    "activeJobId": "103488",
+    "status": "pending"
+  },
+  "lifecycle": {
+    "lastState": "dev_done",
+    "lastTransitionAt": "2026-12-24T17:23:55+08:00"
+  }
+}

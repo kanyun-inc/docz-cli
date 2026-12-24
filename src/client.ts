@@ -308,27 +308,76 @@ function isMoveErrorDetail(value: unknown): value is MoveErrorDetail {
   );
 }
 
+declare const __VERSION__: string | undefined;
+
+export interface DocSyncClientOptions {
+  signal?: AbortSignal;
+  clientName?: 'docz-cli' | 'docz-mcp' | (string & {});
+  clientVersion?: string;
+}
+
+export function formatDoczClientHeader(
+  clientName = 'docz-cli',
+  clientVersion?: string
+): string {
+  const name = clientName.trim() || 'docz-cli';
+  const version = clientVersion?.trim();
+  return version ? `${name}/${version}` : name;
+}
+
 // ---------------------------------------------------------------------------
 // Client
 // ---------------------------------------------------------------------------
 
 export class DocSyncClient {
+  private readonly signal?: AbortSignal;
+  private readonly clientHeader: string;
+
   constructor(
     private baseUrl: string,
     private token: string,
-    private signal?: AbortSignal
+    signalOrOptions?: AbortSignal | DocSyncClientOptions
   ) {
     this.baseUrl = baseUrl.replace(/\/$/, '');
+    const defaultVersion =
+      typeof __VERSION__ === 'string' ? __VERSION__ : undefined;
+    if (signalOrOptions && signalOrOptions instanceof AbortSignal) {
+      this.signal = signalOrOptions;
+      this.clientHeader = formatDoczClientHeader('docz-cli', defaultVersion);
+    } else {
+      this.signal = signalOrOptions?.signal;
+      this.clientHeader = formatDoczClientHeader(
+        signalOrOptions?.clientName ?? 'docz-cli',
+        signalOrOptions?.clientVersion ?? defaultVersion
+      );
+    }
+  }
+
+  private buildHeaders(
+    extra?: RequestInit['headers'],
+    includeAuth = true
+  ): Record<string, string> {
+    const headers: Record<string, string> = {
+      'X-Docz-Client': this.clientHeader,
+      'User-Agent': this.clientHeader,
+    };
+    if (includeAuth && this.token) {
+      headers.Authorization = `Bearer ${this.token}`;
+    }
+    if (extra) {
+      const normalized = new Headers(extra);
+      normalized.forEach((value, key) => {
+        headers[key] = value;
+      });
+    }
+    return headers;
   }
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
     const res = await fetch(`${this.baseUrl}${path}`, {
       signal: this.signal,
       ...init,
-      headers: {
-        Authorization: `Bearer ${this.token}`,
-        ...init?.headers,
-      },
+      headers: this.buildHeaders(init?.headers),
     });
 
     if (!res.ok) {
@@ -343,11 +392,9 @@ export class DocSyncClient {
 
   private async requestText(path: string, init?: RequestInit): Promise<string> {
     const res = await fetch(`${this.baseUrl}${path}`, {
+      signal: this.signal,
       ...init,
-      headers: {
-        Authorization: `Bearer ${this.token}`,
-        ...init?.headers,
-      },
+      headers: this.buildHeaders(init?.headers),
     });
 
     if (!res.ok) {
@@ -436,7 +483,7 @@ export class DocSyncClient {
   async catWithRef(spaceId: string, filepath: string): Promise<CatResult> {
     const res = await fetch(
       `${this.baseUrl}/api/spaces/${spaceId}/blob/${encodeURIComponent(filepath)}`,
-      { headers: { Authorization: `Bearer ${this.token}` } }
+      { signal: this.signal, headers: this.buildHeaders() }
     );
     if (!res.ok) {
       const body = await res.text().catch(() => '');
@@ -499,10 +546,8 @@ export class DocSyncClient {
       `${this.baseUrl}/api/spaces/${spaceId}/files/save`,
       {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.token}`,
-          'Content-Type': 'application/json',
-        },
+        signal: this.signal,
+        headers: this.buildHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(body),
       }
     );
@@ -541,10 +586,8 @@ export class DocSyncClient {
     try {
       res = await fetch(`${this.baseUrl}/api/spaces/${spaceId}/files/rename`, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.token}`,
-          'Content-Type': 'application/json',
-        },
+        signal: this.signal,
+        headers: this.buildHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ old_path: from, new_path: to }),
       });
     } catch {
@@ -833,11 +876,12 @@ export class DocSyncClient {
   }
 
   async inspectShareLink(token: string): Promise<ShareLinkInspection> {
-    const headers: Record<string, string> = {};
-    if (this.token) headers.Authorization = `Bearer ${this.token}`;
     const res = await fetch(
       `${this.baseUrl}/api/share/${encodeURIComponent(token)}/info`,
-      { headers }
+      {
+        signal: this.signal,
+        headers: this.buildHeaders(undefined, Boolean(this.token)),
+      }
     );
     if (res.status === 401) {
       return { link_status: 'valid', access_status: 'login_required' };
@@ -942,7 +986,8 @@ export class DocSyncClient {
 
   private async requestDiagnostic(path: string): Promise<LinkDiagnostic> {
     const res = await fetch(`${this.baseUrl}${path}`, {
-      headers: { Authorization: `Bearer ${this.token}` },
+      signal: this.signal,
+      headers: this.buildHeaders(),
     });
     if (res.ok || res.status === 404) {
       const contentType = res.headers.get('content-type') ?? '';

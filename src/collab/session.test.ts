@@ -48,6 +48,10 @@ describe('collab session negotiation', () => {
       path: 'old.md',
       file_id: 'alias',
     });
+    expect(init.headers).toMatchObject({
+      'X-Docz-Client': 'test/test',
+      'User-Agent': 'test/test',
+    });
     expect(init.redirect).toBe('error');
   });
   it('retains read-only session authorization', async () => {

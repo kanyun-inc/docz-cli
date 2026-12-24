@@ -154,11 +154,11 @@ async function buildCollabOpenOptions(
 ): Promise<CollabOpenOptions> {
   const timeoutMs = collabTimeout(opts.timeout);
   const token = getRequiredToken();
-  const api = new DocSyncClient(
-    getBaseUrl(),
-    token,
-    AbortSignal.timeout(timeoutMs)
-  );
+  const api = new DocSyncClient(getBaseUrl(), token, {
+    signal: AbortSignal.timeout(timeoutMs),
+    clientName: opts.client ?? 'docz-cli',
+    clientVersion: opts.clientVersion ?? __VERSION__,
+  });
   let resolved: { spaceId: string; path: string };
   try {
     resolved = await resolveTarget(api, [target]);

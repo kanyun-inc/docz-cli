@@ -1074,4 +1074,133 @@ describe('DocSyncClient', () => {
     );
     await expect(c.createSheet(SID, 'reports/Budget')).rejects.toThrow('409');
   });
+
+  // --- Client identity headers ---
+  it('sends X-Docz-Client and User-Agent across all fetch paths in CLI and MCP modes', async () => {
+    const seen: Array<{
+      endpoint: string;
+      doczClient: string | null;
+      userAgent: string | null;
+      hasAuth: boolean;
+    }> = [];
+    const record = (endpoint: string, request: Request) => {
+      seen.push({
+        endpoint,
+        doczClient: request.headers.get('x-docz-client'),
+        userAgent: request.headers.get('user-agent'),
+        hasAuth: request.headers.has('authorization'),
+      });
+    };
+
+    server.use(
+      http.get(`${BASE}/api/spaces`, ({ request }) => {
+        record('spaces', request);
+        return HttpResponse.json(mockSpaces);
+      }),
+      http.get(`${BASE}/api/spaces/${SID}/blob/:fp`, ({ request }) => {
+        record('blob', request);
+        return HttpResponse.text('# hi', {
+          headers: { 'X-Git-Ref': HEAD_REF },
+        });
+      }),
+      http.post(`${BASE}/api/spaces/${SID}/files/save`, ({ request }) => {
+        record('save', request);
+        return HttpResponse.json({ path: 'a.md', ref: NEW_REF });
+      }),
+      http.post(`${BASE}/api/spaces/${SID}/files/rename`, ({ request }) => {
+        record('rename', request);
+        return HttpResponse.json({ old_path: 'a.md', new_path: 'b.md' });
+      }),
+      http.get(`${BASE}/api/share/pub/info`, ({ request }) => {
+        record('share-info', request);
+        return HttpResponse.json(mockShareFileInfo);
+      }),
+      http.get(`${BASE}/api/link-diagnostics/path`, ({ request }) => {
+        record('diagnostic', request);
+        return HttpResponse.json({
+          link_valid: true,
+          space_exists: true,
+          has_space_access: true,
+          document_applicable: true,
+          document_exists: true,
+          path: 'README.md',
+          is_dir: false,
+        });
+      })
+    );
+
+    const cli = new DocSyncClient(BASE, TOKEN, {
+      clientName: 'docz-cli',
+      clientVersion: '0.13.1',
+    });
+    await cli.listSpaces();
+    await cli.cat(SID, 'a.md');
+    await cli.catWithRef(SID, 'a.md');
+    await cli.save(SID, 'a.md', 'body');
+    await cli.mv(SID, 'a.md', 'b.md');
+    await cli.diagnosePath({ slug: 'yanfa', path: 'README.md' });
+
+    const anonCli = new DocSyncClient(BASE, '', {
+      clientName: 'docz-cli',
+      clientVersion: '0.13.1',
+    });
+    await anonCli.inspectShareLink('pub');
+
+    const mcp = new DocSyncClient(BASE, TOKEN, {
+      clientName: 'docz-mcp',
+      clientVersion: '0.13.1',
+    });
+    await mcp.listSpaces();
+
+    expect(seen.slice(0, 7)).toEqual([
+      {
+        endpoint: 'spaces',
+        doczClient: 'docz-cli/0.13.1',
+        userAgent: 'docz-cli/0.13.1',
+        hasAuth: true,
+      },
+      {
+        endpoint: 'blob',
+        doczClient: 'docz-cli/0.13.1',
+        userAgent: 'docz-cli/0.13.1',
+        hasAuth: true,
+      },
+      {
+        endpoint: 'blob',
+        doczClient: 'docz-cli/0.13.1',
+        userAgent: 'docz-cli/0.13.1',
+        hasAuth: true,
+      },
+      {
+        endpoint: 'save',
+        doczClient: 'docz-cli/0.13.1',
+        userAgent: 'docz-cli/0.13.1',
+        hasAuth: true,
+      },
+      {
+        endpoint: 'rename',
+        doczClient: 'docz-cli/0.13.1',
+        userAgent: 'docz-cli/0.13.1',
+        hasAuth: true,
+      },
+      {
+        endpoint: 'diagnostic',
+        doczClient: 'docz-cli/0.13.1',
+        userAgent: 'docz-cli/0.13.1',
+        hasAuth: true,
+      },
+      {
+        endpoint: 'share-info',
+        doczClient: 'docz-cli/0.13.1',
+        userAgent: 'docz-cli/0.13.1',
+        hasAuth: false,
+      },
+    ]);
+    expect(seen[7]).toEqual({
+      endpoint: 'spaces',
+      doczClient: 'docz-mcp/0.13.1',
+      userAgent: 'docz-mcp/0.13.1',
+      hasAuth: true,
+    });
+  });
 });
